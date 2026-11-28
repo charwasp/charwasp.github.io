@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		{% assign title = "Queen's room" %}
+		{% include head %}
+		<link rel="stylesheet" href="{{ base }}/stylesheet/main-table.css">
+	</head>
+	<body>
+		<nav class="breadcrumb"><ul>
+			<li><a href="{{ base }}/info/">Info</a></li>
+			<li><a href="{{ base }}/info/queen.html">Queen's room</a></li>
+		</ul></nav>
+		<header class="room-heading">
+			<h1>Queen's room</h1>
+			<p>Challenge charts with pressure. Jewels are required for each attempt.</p>
+		</header>
+		<div class="room-table-wrapper">
+		<table id="main-table">
+			<thead><tr><th>Music / chart</th><th>Starting pressure</th><th>Jewels</th><th>Unlock conditions</th></tr></thead>
+			<tbody>
+				{% for stage in stages %}
+				<tr id="stage-{{ stage.id }}">
+					<td>
+						<a class="room-music{% if stage.chart.music.chaos %} chaos{% endif %}" href="{{ base }}/info/music/{{ stage.chart.music.id }}.html">{{ stage.chart.music.name | escape }}</a>
+						<div class="chart {{ stage.chart.difficulty | replace: '_', '-' }}">
+							<a class="level" href="{{ base }}/viewer/?id={{ stage.chart.music.id }}&chart={{ stage.chart.difficulty_id }}">{{ stage.chart.level }}</a>
+							<span class="difficulty">{{ stage.chart.difficulty | replace: '_plus', '+' }}</span>
+						</div>
+					</td>
+					<td class="room-pressure">{{ stage.pressure }}</td>
+					<td><span class="jewels">{{ stage.jewels }}</span></td>
+					<td class="room-requirements">
+						{{ stage.requirement | escape }}
+						{% for item in stage.prerequisites %}
+							{% if item.room_id %}
+								<a href="#stage-{{ item.room_id }}">{{ item.name | escape }}</a>
+							{% else %}
+								<a href="{{ base }}/info/music/{{ item.id }}.html">{{ item.name | escape }}</a>
+							{% endif %}
+							{% unless forloop.last %} {{ stage.joiner }} {% endunless %}
+						{% endfor %}
+					</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+		</div>
+	</body>
+</html>

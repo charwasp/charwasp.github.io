@@ -1,7 +1,7 @@
 source 'https://rubygems.org'
 
 gem 'rake'
-gem 'rubyzip'
+gem 'dotenv'
 gem 'sqlite3'
 gem 'liquid'
 gem 'minify_html'
@@ -13,4 +13,5 @@ group :optional do
 	gem 'logger'
 end
 
+gem 'minitest', '~> 5.0', group: :test
 gem 'webrick', group: :development

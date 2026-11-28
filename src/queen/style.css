@@ -1,0 +1,27 @@
+body { margin: 0; }
+.room-heading { padding: 1rem 1.5rem; color: #715780; background: linear-gradient(#fff2dd, #ead7ef); border-bottom: 2px solid #a27da6; }
+.room-heading h1 { margin: 0 0 .5rem; color: #7c4a89; }
+.room-heading p { margin: 0; font-size: 1rem; }
+.room-table-wrapper { overflow-x: auto; }
+#main-table { min-width: 640px; }
+#main-table th { background: linear-gradient(#f7eaf5, #dfc2e3); color: #715780; }
+#main-table td { padding: .8rem; }
+#main-table tr:target { background: #f8def0; scroll-margin-top: 3rem; }
+.room-music { color: #e96e00; text-decoration: none; display: inline-block; margin-right: .8rem; }
+.room-music.chaos { color: #4b4b9d; }
+.room-pressure { text-align: center; color: #715780; }
+.jewels { color: #975098; display: inline-flex; align-items: center; gap: .5rem; }
+.jewels::before { content: ''; display: inline-block; width: .8rem; height: .8rem; background: linear-gradient(135deg, #ffe4ff, #a069bb); transform: rotate(45deg); border: 1px solid #875187; }
+.room-requirements { font-size: 1rem; color: #867251; }
+.room-requirements a { color: #9a567c; }
+#main-table th:first-child { width: 30%; }
+#main-table th:last-child { width: 45%; }
+#main-table th:nth-child(2), #main-table th:nth-child(3) { width: 12.5%; }
+#main-table td:first-child { padding-left: 1rem; }
+#main-table .chart { display: inline-flex; align-items: baseline; gap: .4rem; margin-top: .25rem; color: #e900ad; }
+#main-table .chart .level { font-size: 1.5rem; color: inherit; text-decoration: none; }
+#main-table .chart .difficulty { font-size: .875rem; text-transform: uppercase; }
+#main-table .chart.easy { color: #0041e9; }
+#main-table .chart.normal { color: #e96e00; }
+#main-table .chart.hard { color: #e9002e; }
+#main-table .chart.chaos, #main-table .chart.chaos-plus { color: #4b4b9d; }

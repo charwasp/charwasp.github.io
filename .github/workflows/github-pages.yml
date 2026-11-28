@@ -20,10 +20,12 @@ jobs:
       - name: Check for updates
         id: check
         shell: bash
+        env:
+          CHARWASP_MANIFEST_URL: ${{ secrets.CHARWASP_MANIFEST_URL }}
         run: |
-          set -e
-          deployed="$(curl -fsS ${{ steps.pages.outputs.base_url }}/master.zip.sig || true)"
-          upstream=$(curl -fsS ${{ secrets.CHARWASP_MANIFEST_URL }} | jq -r '.assets["master.zip"].md5')
+          set -euo pipefail
+          deployed="$(curl -fsS ${{ steps.pages.outputs.base_url }}/master.sig || true)"
+          upstream=$(curl -fsS "$CHARWASP_MANIFEST_URL" | jq -er '.assets[.masterDatabase.path].md5')
           if [[ -z "$deployed" || "$upstream" != "$deployed" ]]; then
             echo 'has-update=true' >> $GITHUB_OUTPUT
           else
@@ -49,6 +51,15 @@ jobs:
         env:
           BUNDLE_WITHOUT: development:optional
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install database tools
+        run: pip install -r requirements.txt
+
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v6
@@ -56,9 +67,14 @@ jobs:
       - name: Restore additional music data
         id: restore-data
         run: |
-          set -e
+          set -euo pipefail
           curl -fsSL $(curl -fsS -w '%{redirect_url}\n' https://gist.github.com/${{ secrets.GIST_ID }})/raw > data/music.json
           bundle exec rake hash_data
+        env:
+          BUNDLE_WITHOUT: development:optional
+
+      - name: Test protocol and audio conversion
+        run: bundle exec rake test
         env:
           BUNDLE_WITHOUT: development:optional
 
@@ -71,6 +87,10 @@ jobs:
           BUNDLE_WITHOUT: development:optional
           CHARWASP_SITE_URL: ${{ steps.pages.outputs.base_url }}
           CHARWASP_MANIFEST_URL: ${{ secrets.CHARWASP_MANIFEST_URL }}
+          CHARWASP_DATABASE_KEY: ${{ secrets.CHARWASP_DATABASE_KEY }}
+          CHARWASP_NOTE_KEY: ${{ secrets.CHARWASP_NOTE_KEY }}
+          CHARWASP_AUDIO_KEY: ${{ secrets.CHARWASP_AUDIO_KEY }}
+          CHARWASP_PROTOCOL: ${{ secrets.CHARWASP_PROTOCOL }}
           SOUNDCLOUD_OAUTH_TOKEN: ${{ secrets.SOUNDCLOUD_OAUTH_TOKEN }}
           INVIDIOUS_HOST: ${{ secrets.INVIDIOUS_HOST }}
           CHARWASP_GITHUB_REPO_URL: https://github.com/${{ github.repository }}

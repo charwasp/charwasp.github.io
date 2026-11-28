@@ -2,6 +2,7 @@
 <html>
 	<head>
 		{% assign title = "Music" %}
+		<script src="{{ base }}/js/audio.js"></script>
 		{% include head %}
 		<link rel="stylesheet" href="{{ base }}/stylesheet/main-table.css">
 	</head>
@@ -26,7 +27,7 @@
 			<thead>
 				<tr>
 					<th id="id">ID</th>
-					<th><div id="global-preview-button"></div></th>
+					<th><button type="button" id="global-preview-button" aria-label="Stop preview"></button></th>
 					<th id="name">Name</th>
 					<th id="artist">Artist</th>
 					<th>Charts</th>
@@ -55,10 +56,9 @@
 					<tr {{ data_attributes }}>
 						<th>{{ music.id }}</th>
 						<td>
-							<div data-url="{{ music.preview }}" class="preview-button" style="--progress: 0deg; --download: 0deg;">
-							</div>
+							<button type="button" aria-label="Preview {{ music.name | escape }}" data-url="{{ music.preview | escape }}" class="preview-button" style="--progress: 0deg; --download: 0deg;"></button>
 						</td>
-						<td><a href="{{ base }}/info/music/{{ music.id }}.html" class="name{{ music_class }}">{{ music.name | escape }}</span></td>
+						<td><a href="{{ base }}/info/music/{{ music.id }}.html" class="name{{ music_class }}">{{ music.name | escape }}</a></td>
 						<td><span class="artist{{ music_class }}">{{ music.artist | escape }}</span></td>
 						<td class="chart-cell">
 							{% for chart in music.charts %}
@@ -73,6 +73,9 @@
 											{{- chart.difficulty | replace: "_plus", "+" -}}
 										</a>
 									</div>
+									{% if chart.special_bgm %}
+										<button type="button" class="preview-button difficulty-preview" data-url="{{ chart.preview | escape }}" aria-label="Preview {{ music.name | escape }} {{ chart.difficulty | replace: '_plus', '+' }}" style="--progress: 0deg; --download: 0deg;"></button>
+									{% endif %}
 								</div>
 							{% endfor %}
 						</td>

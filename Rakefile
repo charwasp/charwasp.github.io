@@ -5,6 +5,11 @@ task :build do
 	CharWasP.run
 end
 
+task :test do
+	ruby '-Ilib', 'test/protocol_test.rb'
+	sh 'node', '--test', 'test/audio.test.cjs'
+end
+
 task :serve do
 	require 'webrick'
 	server = WEBrick::HTTPServer.new Port: 3134, DocumentRoot: 'dist', BindAddress: '0.0.0.0'

@@ -3,3 +3,4 @@ download
 .env
 data/*.json
 temp
+**/__pycache__/

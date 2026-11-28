@@ -3,6 +3,7 @@ GEM
   specs:
     base64 (0.3.0)
     bigdecimal (4.1.2)
+    dotenv (3.2.0)
     liquid (5.13.0)
       bigdecimal
       strscan (>= 3.1.1)
@@ -12,8 +13,8 @@ GEM
     minify_html (0.18.1-x64-mingw-ucrt)
     minify_html (0.18.1-x86_64-darwin)
     minify_html (0.18.1-x86_64-linux)
+    minitest (5.27.0)
     rake (13.4.2)
-    rubyzip (3.4.1)
     sqlite3 (2.9.5-aarch64-linux-gnu)
     sqlite3 (2.9.5-aarch64-linux-musl)
     sqlite3 (2.9.5-arm64-darwin)
@@ -38,11 +39,12 @@ PLATFORMS
 
 DEPENDENCIES
   base64
+  dotenv
   liquid
   logger
   minify_html
+  minitest (~> 5.0)
   rake
-  rubyzip
   sqlite3
   tqdm
   wahwah
@@ -52,6 +54,7 @@ CHECKSUMS
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
   bigdecimal (4.1.2) sha256=53d217666027eab4280346fba98e7d5b66baaae1b9c3c1c0ffe89d48188a3fbd
   bundler (4.0.17) sha256=214e21431b5665dd2f99df8a5511c6b151d7a72e8015c8b38f8b775b61cbb6c1
+  dotenv (3.2.0) sha256=e375b83121ea7ca4ce20f214740076129ab8514cd81378161f11c03853fe619d
   liquid (5.13.0) sha256=09d594fd96b98e19a8fd5c32aadcc6950df429b69f48c2f774c0db0ce272bf19
   logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
   minify_html (0.18.1-aarch64-linux) sha256=a434e3a9327b9360ddcfb94e5d49eb2a7af6b09a78d7d43b4d5d9a760ad87353
@@ -59,8 +62,8 @@ CHECKSUMS
   minify_html (0.18.1-x64-mingw-ucrt) sha256=492813dd9927a19abc2ffe140d1ab2614469ab881754d5c68ca76e671887e6bd
   minify_html (0.18.1-x86_64-darwin) sha256=0ae3b905521fd86766a54ad4371b9803466d1b071b1f7cdd68d49f96b07c6cd8
   minify_html (0.18.1-x86_64-linux) sha256=ad0b00d9effc33ac79d4f4801866ece34f48408abed1d1a0b3cf9f5afd49117f
+  minitest (5.27.0) sha256=2d3b17f8a36fe7801c1adcffdbc38233b938eb0b4966e97a6739055a45fa77d5
   rake (13.4.2) sha256=cb825b2bd5f1f8e91ca37bddb4b9aaf345551b4731da62949be002fa89283701
-  rubyzip (3.4.1) sha256=0a79e745b5c25872ebd148457df5665da8530ed8626c993b01457128f173ca02
   sqlite3 (2.9.5-aarch64-linux-gnu) sha256=78075b6337d3d182c6d2b4691049ed45cd220826160c9ea18946bf6a1de200dc
   sqlite3 (2.9.5-aarch64-linux-musl) sha256=18c801185deb4adc01ddb281e8f672a39e3d1729979ca91e39439cd3eac0402d
   sqlite3 (2.9.5-arm64-darwin) sha256=d0cf444a70fc9395d513cfbcc1e6719e224aa645314e3824cb0474c721425aa2

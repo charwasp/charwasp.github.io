@@ -3,8 +3,6 @@
 	<head>
 		{% capture title %}{{ music.name }}{% if music.chaos %} CHAOS{% endif %}{% endcapture %}
 		{% include head %}
-		<meta property="og:audio" content="https://api.cors.lol/?url={{ music.bgm }}" />
-		<meta property="og:audio:type" content="audio/ogg" />
 		<link rel="stylesheet" href="{{ base }}/stylesheet/style.css">
 		<link rel="stylesheet" href="{{ base }}/stylesheet/music-details.css">
 		<script src="{{ base }}/js/music-details.js" type="module"></script>
@@ -54,20 +52,6 @@
 			</dd>
 		</dl>
 
-		{% if music.special_stages != empty %}
-			<div class="stages">
-				Unlock in <a href="{{ base }}/info/special.html" class="special">SPECIAL STAGE</a>:
-				{% for stage_group in music.special_stages %}
-					phase {{ stage_group.phase }} step
-					{% for step in stage_group.steps %}
-						{{ step -}}
-						{%- unless forloop.last %}, {% endunless -%}
-					{%- endfor -%}
-					{%- unless forloop.last %}, {% endunless -%}
-				{% endfor %}
-			</div>
-		{% endif %}
-
 		{% if music.unknown_stage != empty %}
 			<div class="stages">
 				<span class="special">UNKNOWN STAGE</span>:
@@ -79,7 +63,7 @@
 					</a>
 					and tapping
 					<span class="secret-highlight">{{ m.name | split: "" | first }}</span>
-					6 times
+					{{ unknown_tap_count }} times
 				{% else %}
 					Unlock after clearing
 					{% for m in music.unknown_stage %}
@@ -150,11 +134,20 @@
 		<div data-url="{{ music.bgm }}" id="bgm">
 			<div id="progress-bar" style="--progress: 0%;"></div>
 			<div class="bgm-controls">
-				<div id="play-button" style="--download: 0deg;"></div>
-				<div id="progress-text">0:00.000 / 0:00.000</div>
+				<button id="play-button" type="button" aria-label="Play BGM" style="--download: 0deg;"></button>
+				{% if music.bgm_variants.size > 1 %}
+					<label class="visually-hidden" for="bgm-select">BGM version</label>
+					<select id="bgm-select">
+						{% for variant in music.bgm_variants %}
+							<option value="{{ variant.url | escape }}">{{ variant.label | escape }}</option>
+						{% endfor %}
+					</select>
+				{% endif %}
+				<div id="progress-text" role="status" aria-live="polite">0:00.000 / 0:00.000</div>
 				<input type="checkbox" id="loop-checkbox" class="input-checkbox">
 				<label for="loop-checkbox">Loop</label>
-				<input type="range" id="volume-range" class="input-range" min="0" max="1" value="1" step="0.01">
+				<button type="button" id="download-bgm">Download</button>
+				<input type="range" id="volume-range" aria-label="Volume" class="input-range" min="0" max="1" value="1" step="0.01">
 			</div>
 		</div>
 	</body>

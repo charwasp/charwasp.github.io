@@ -292,3 +292,9 @@
 		}
 	}
 }
+
+button.preview-button { border: 0; padding: 0; flex-shrink: 0; }
+.difficulty-preview { display: inline-flex; vertical-align: middle; margin: .25rem; }
+button.preview-button:focus-visible { outline: 2px solid #643916; outline-offset: 3px; }
+
+#main-table #global-preview-button { height: 30px; border: 0; background: transparent; padding: 0; cursor: pointer; }

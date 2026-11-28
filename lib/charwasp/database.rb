@@ -2,13 +2,12 @@ class CharWasP::Database
 	include CharWasP::Logger
 
 	attr_reader :secrets, :has_chaos, :has_non_chaos
-	attr_reader :special_stages, :unlocks, :unknown_stages, :durations, :streaming_sources
+	attr_reader :unlocks, :unknown_stages, :durations, :streaming_sources
 
 	def init
 		init_params
-		download_and_unzip_if_needed
+		download_and_decrypt_if_needed
 		init_db
-		init_special_stages
 		init_unknown_stages
 		init_secrets
 		init_has_chaos
@@ -17,66 +16,51 @@ class CharWasP::Database
 	end
 
 	def init_params
-		@asset_key = 'master.zip'
-		@download_url = File.join CharWasP.package_url, @asset_key
-		@download_path = File.join 'download', @asset_key
-		@download_md5 = CharWasP.assets[@asset_key][:md5]
-		@unzip_file = 'master.db'
-		@unzip_path = File.join 'download', @unzip_file
+		@master = CharWasP.upstream_manifest.fetch(:masterDatabase)
+		@asset_key = @master.fetch(:path)
+		@download_md5 = CharWasP.master_signature
+		@download_path = File.join 'download', 'master.encrypted'
+		@database_path = File.join 'download', 'master.db'
 	end
 
-	def downloaded_md5
-		if File.exist? @download_path
-			Digest::MD5.file(@download_path).hexdigest
-		end
-	end
-
-	def download
-		info "Downloading #@asset_key"
+	def download_and_decrypt_if_needed
 		FileUtils.mkdir_p 'download'
-		File.open @download_path, 'wb' do |file|
-			file.write Net::HTTP.get URI @download_url
+		unless File.exist?(@download_path) && Digest::MD5.file(@download_path).hexdigest == @download_md5
+			info 'Downloading master database'
+			bytes = CharWasP.download File.join(CharWasP.package_url, @asset_key)
+			raise 'Master database checksum mismatch' unless Digest::MD5.hexdigest(bytes) == @download_md5
+			File.binwrite @download_path, bytes
 		end
-	end
-
-	def unzip
-		Zip::File.open @download_path do |zip_file|
-			zip_file.each do |entry|
-				next unless entry.name == @unzip_file
-				info "Unzipping #@unzip_file to #@unzip_path"
-				FileUtils.rm @unzip_path if File.exist? @unzip_path
-				entry.extract @unzip_path
-			end
-		end
-	end
-
-	def download_and_unzip_if_needed
-		if downloaded_md5 != @download_md5
-			download
-			unzip
-			return
-		end
-
-		info "#@asset_key already exists"
-		if File.exist? @unzip_path
-			info "#@unzip_file already exists"
-		else
-			unzip
-		end
+		# Export every time: cached plaintext must never outlive a password/protocol change.
+		request = { input: @download_path, output: @database_path + '.tmp', key: CharWasP::Protocol.database_password(@master.fetch(:encryptedPassword)) }
+		_, _, status = Open3.capture3 ENV.fetch('PYTHON', 'python3'), File.join(__dir__, 'decrypt_database.py'), stdin_data: JSON.generate(request)
+		raise 'Database decryption failed' unless status.success?
+		FileUtils.mv request[:output], @database_path
 	end
 
 	def init_db
-		info "Loading database from #@unzip_path"
-		@db = SQLite3::Database.new @unzip_path, readonly: true, results_as_hash: true
+		info 'Loading master database'
+		@db = SQLite3::Database.new @database_path, readonly: true, results_as_hash: true
+		@audio_assets = @db.execute('SELECT * FROM music_asset').to_h do |row|
+			[row['asset_id'], CharWasP::Audio.new(row.transform_keys(&:to_sym))]
+		end
+		@audio_refs = @db.execute('SELECT * FROM music_asset_ref').to_h do |row|
+			[[row['music_id'], row['asset_type'], row['difficulty']], @audio_assets.fetch(row['asset_id'])]
+		end
+	end
+
+	def audio_for music_id, type, difficulty = -1
+		@audio_refs[[music_id, type.to_s, difficulty]] || @audio_refs.fetch([music_id, type.to_s, -1])
+	end
+
+	def audio_assets
+		@audio_assets.values
 	end
 
 	def init_secrets
 		@secrets = Set[]
 		@db.execute 'SELECT music_id, param1 FROM unknown' do |row|
 			@secrets.add row['music_id']
-		end
-		@db.execute 'SELECT music_id FROM special' do |row|
-			row['music_id'].split(?;).each { @secrets.add _1.to_i }
 		end
 		@db.execute <<~SQL do |row|
 			SELECT id FROM music m WHERE EXISTS (
@@ -132,21 +116,6 @@ class CharWasP::Database
 		end
 	end
 
-	def init_special_stages
-		@special_stages = Hash.new { |h, k| h[k] = [] }
-		@db.execute 'SELECT * FROM special' do |row|
-			row.transform_keys! &:to_sym
-			row[:music_id].split(?;).each do |music_id|
-				@special_stages[music_id.to_i].push CharWasP::SpecialStage::StepGroup.new row[:phase_number], [row[:step]]
-			end
-		end
-		@special_stages.keys.each do |id|
-			@special_stages[id] = @special_stages[id].group_by(&:phase).map do |phase, groups|
-				CharWasP::SpecialStage::StepGroup.new phase, groups.flat_map(&:steps)
-			end
-		end
-	end
-
 	def init_unknown_stages
 		@unknown_stages = Hash.new { |h, k| h[k] = [] }
 		@db.execute 'SELECT * FROM unknown' do |row|
@@ -155,7 +124,7 @@ class CharWasP::Database
 			when 2
 				row[:param1].split(?;).map { find_music _1.to_i }
 			when 4
-				[4, find_music(67200)]
+				[4, find_music(CharWasP::Protocol.config.fetch(:unknown).fetch(:music_id))]
 			end
 		end
 	end
@@ -171,21 +140,15 @@ class CharWasP::Database
 
 	def init_durations data
 		@durations = {}
-		@db.execute 'SELECT id, file, hash FROM music' do |row|
+		@db.execute 'SELECT id, hash FROM music' do |row|
 			id = row['id']
 			if data[id]&.[] :duration
 				@durations[id] = data[id][:duration]
 				next
 			end
-			relative = File.join 'Sound', CharWasP::MusicBasic.md5_to_download_name(row['hash'])
-			path = File.join 'download', relative
-			if !File.exist?(path) || Digest::MD5.file(path).hexdigest != row['hash']
-				info "Downloading music #{id}..."
-				FileUtils.mkdir_p File.dirname path
-				File.binwrite path, Net::HTTP.get(URI File.join CharWasP.package_url, relative)
-			end
-			File.open path, 'rb' do |file|
-				@durations[id] = WahWah.open(file).duration
+			audio = audio_for id, :bgm
+			File.open audio.local_path, 'rb' do |file|
+				@durations[id] = WahWah.open(StringIO.new(audio.decode(file.read))).duration
 			end
 			(data[id] ||= {})[:duration] = @durations[id]
 		end
@@ -268,18 +231,15 @@ class CharWasP::Database
 	end
 
 	def find_actual_chart id
-		@db.execute 'SELECT data FROM note WHERE id = ?', [id] do |row|
-			return CharWasP::ActualChart.new JSON.parse row['data'], symbolize_names: true
+		@db.execute 'SELECT data_v2 FROM note WHERE id = ?', [id] do |row|
+			return CharWasP::ActualChart.new CharWasP::NoteDecoder.decode(id, row['data_v2'])
 		end
 	end
 
-	def each_special_stage
-		return enum_for :each_special_stage unless block_given?
-		last = nil
-		@db.execute 'SELECT * FROM special' do |row|
-			row.transform_keys! &:to_sym
-			yield CharWasP::SpecialStage.new row, row[:music_id] != last
-			last = row[:music_id]
+	def each_queen_stage
+		return enum_for :each_queen_stage unless block_given?
+		@db.execute 'SELECT * FROM boss ORDER BY sort_order, id' do |row|
+			yield CharWasP::QueenStage.new row.transform_keys(&:to_sym)
 		end
 	end
 

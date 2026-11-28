@@ -423,3 +423,20 @@ body {
 		transform: translate(-30px, -4px);
 	}
 }
+
+#play-button { border: 0; padding: 0; flex-shrink: 0; }
+#bgm-select, #download-bgm { margin: .5rem; font: inherit; color: #643916; background: #fff4dc; border: 1px solid #c59b6a; border-radius: .25rem; padding: .4rem .6rem; }
+#bgm-select { max-width: 13rem; }
+#download-bgm { cursor: pointer; }
+.bgm-controls { gap: .25rem; height: calc(100% - 10px); }
+#progress-text { font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 640px) {
+	#bgm { height: auto; min-height: 110px; }
+	.bgm-controls { flex-wrap: wrap; padding: .5rem; }
+	#play-button { margin: 0 .4rem; }
+	#progress-text { width: auto; flex: 1; font-size: .875rem; }
+	#bgm-select { max-width: 10rem; }
+	#volume-range { margin: .5rem 1rem .5rem 2rem; }
+	body { padding-bottom: 140px; }
+}

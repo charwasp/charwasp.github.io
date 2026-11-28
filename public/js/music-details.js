@@ -1,247 +1,172 @@
-(() => {
+import './audio.js';
 
-const audioContext = new AudioContext();
-const gainNode = audioContext.createGain();
-gainNode.connect(audioContext.destination);
-let playButton;
-let progressBar;
-let url;
-let status;
-let arrayBuffer;
-let audioBuffer;
-let source;
-let startTime;
-let duration;
-let seeking;
-let loopCheckbox;
-let progressText;
-let progress = 0;
-let activeStop = false; // to prevent stop() from triggering 'ended' event
-let cheatCount = 0;
-let doCheatAfterLoading = false;
-let volumeRange;
-let objectURL;
+const context = new AudioContext();
+const gain = context.createGain();
+gain.connect(context.destination);
+const cache = new Map();
+let source, selection = 0, controller, loading, audio, bytes, objectURL;
+let progress = 0, startTime = 0, playing = false, seeking = false;
+const playButton = document.getElementById('play-button');
+const progressBar = document.getElementById('progress-bar');
+const progressText = document.getElementById('progress-text');
+const loop = document.getElementById('loop-checkbox');
+const selector = document.getElementById('bgm-select');
+const downloadButton = document.getElementById('download-bgm');
+let url = document.getElementById('bgm').dataset.url;
 
-function sanitizeFilename(filename) {
-	filename = filename.replace(/[.\s]+$/, '').replace(/[\/<>:"\\\|?*\x00-\x1f]/g, '-');
-	if (filename.length > 255) {
-		filename = filename.slice(filename.length - 255);
-	}
-	return filename;
+function stopSource() {
+	if (!source) return;
+	source.onended = null;
+	source.stop();
+	source.disconnect();
+	source = null;
 }
 
-function cors(url) {
-	return `https://api.cors.lol/?url=${url}`;
-}
-
-async function fetchWithProgress(url, onProgress) {
-	const response = await fetch(url);
-	const size = Number(response.headers.get('Content-Length'));
-	const reader = response.body.getReader();
-	let receivedLength = 0;
-	const chunks = [];
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) {
-			break;
-		}
-		chunks.push(value);
-		receivedLength += value.length;
-		onProgress(receivedLength, size);
-	}
-	const buffer = new Uint8Array(receivedLength);
-	let position = 0;
-	for (let chunk of chunks) {
-		buffer.set(chunk, position);
-		position += chunk.length;
-	}
-	return buffer.buffer;
+function showPlaying(value) {
+	playing = value;
+	playButton.classList.toggle('playing', value);
+	playButton.setAttribute('aria-label', value ? 'Pause BGM' : 'Play BGM');
 }
 
 async function load() {
-	status = 'loading';
-	arrayBuffer = await fetchWithProgress(cors(url), (receivedLength, size) => {
-		const progress = receivedLength / size;
-		playButton.style.setProperty('--download', `${progress*360}deg`);
+	if (audio) return;
+	if (loading) return loading;
+	const current = selection;
+	const currentURL = url;
+	controller = new AbortController();
+	playButton.setAttribute('aria-busy', 'true');
+	loading = (async () => {
+		try {
+			let item = cache.get(currentURL);
+			if (!item) {
+				const data = await CharWasPAudio.load(currentURL, value => {
+					if (current === selection) playButton.style.setProperty('--download', `${value * 360}deg`);
+				}, controller.signal);
+				const buffer = await context.decodeAudioData(data.slice(0));
+				item = { bytes: data, audio: buffer };
+				cache.set(currentURL, item);
+			}
+			if (current !== selection) return;
+			({ bytes, audio } = item);
+		} catch (error) {
+			if (current === selection && error.name !== 'AbortError') {
+				progressText.textContent = 'Unable to load audio. Try again.';
+				playButton.style.setProperty('--download', '0deg');
+			}
+			throw error;
+		}
+	})().finally(() => {
+		if (current === selection) {
+			loading = null;
+			playButton.removeAttribute('aria-busy');
+		}
 	});
-	if (doCheatAfterLoading) {
-		doCheatAfterLoading = false;
-		doCheat();
-	}
-	audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-	duration = audioBuffer.duration;
-	status = 'stopped';
-}
-
-async function playOrStop() {
-	if (status === 'playing') {
-		status = 'stopped';
-		stop();
-		playButton.classList.remove('playing');
-		return;
-	}
-
-	if (status === 'loading') {
-		return;
-	}
-	if (!audioBuffer) {
-		await load();
-	}
-
-	status = 'playing';
-	if (!seeking) {
-		play();
-	}
+	return loading;
 }
 
 function play() {
-	playButton.classList.add('playing');
-	source = audioContext.createBufferSource();
-	source.buffer = audioBuffer;
-	source.connect(gainNode);
-	source.start(0, progress * duration);
-	source.loop = loopCheckbox.checked;
-	source.addEventListener('ended', () => {
+	stopSource();
+	const node = context.createBufferSource();
+	node.buffer = audio;
+	node.loop = loop.checked;
+	node.connect(gain);
+	node.onended = () => {
+		if (source !== node) return;
+		node.disconnect();
 		source = null;
-		if (activeStop) {
-			activeStop = false;
-			return;
-		}
 		progress = 0;
-		playButton.classList.remove('playing');
-		status = 'stopped';
-	});
-	startTime = audioContext.currentTime - progress * duration;
+		showPlaying(false);
+	};
+	source = node;
+	node.start(0, Math.min(progress * audio.duration, Math.max(0, audio.duration - 0.001)));
+	startTime = context.currentTime - progress * audio.duration;
+	showPlaying(true);
 }
 
-function stop() {
-	activeStop = true;
-	source?.stop();
-	source?.disconnect();
+async function playOrPause() {
+	if (playing) {
+		progress = (context.currentTime - startTime) / audio.duration;
+		progress -= Math.floor(progress);
+		stopSource();
+		showPlaying(false);
+		return;
+	}
+	if (loading) return;
+	const current = selection;
+	try {
+		await context.resume();
+		await load();
+		if (current === selection && audio) play();
+	} catch { /* load() presents retry feedback. */ }
 }
 
-function timeOf(progress) {
-	const time = progress * duration;
-	const minutes = Math.floor(time / 60);
-	const seconds = String(Math.floor(time % 60)).padStart(2, '0');
-	const milliseconds = String(Math.floor((time % 1) * 1000)).padStart(3, '0');
-	return `${minutes}:${seconds}.${milliseconds}`;
+function time(seconds) {
+	const millis = Math.floor(seconds * 1000);
+	return `${Math.floor(millis / 60000)}:${String(Math.floor(millis / 1000) % 60).padStart(2, '0')}.${String(millis % 1000).padStart(3, '0')}`;
 }
-
 function update() {
 	if (source && !seeking) {
-		progress = (audioContext.currentTime - startTime) / duration;
+		progress = (context.currentTime - startTime) / audio.duration;
 		progress -= Math.floor(progress);
 	}
 	progressBar.style.setProperty('--progress', `${progress * 100}%`);
-	if (duration) {
-		progressText.textContent = `${timeOf(progress)} / ${timeOf(1)}`;
-	}
+	if (audio) progressText.textContent = `${time(progress * audio.duration)} / ${time(audio.duration)}`;
 	requestAnimationFrame(update);
 }
-
-function progressOf(pointerEvent) {
-	const {x: rectX, width} = progressBar.getBoundingClientRect();
-	const progress = (pointerEvent.clientX - rectX) / width;
-	if (progress < 0) {
-		return 0;
-	} else if (progress > 1) {
-		return 1;
-	}
-	return progress;
+function seek(event) {
+	if (!seeking) return;
+	const { x, width } = progressBar.getBoundingClientRect();
+	progress = Math.max(0, Math.min(1, (event.clientX - x) / width));
 }
-
-function startSeeking(pointerEvent) {
-	seeking = pointerEvent.pointerId;
-	if (status === 'playing') {
-		stop();
-	}
-	updateSeeking(pointerEvent);
-}
-
-function updateSeeking(pointerEvent) {
-	if (!seeking) {
-		return;
-	}
-	pointerEvent.preventDefault();
-	progress = progressOf(pointerEvent);
-}
-
-function stopSeeking(pointerEvent) {
-	if (!seeking) {
-		return;
-	}
-	pointerEvent.preventDefault();
-	seeking = null;
-	if (status === 'playing') {
-		play();
-	}
-}
-
-function cheat(mod) {
-	if (cheatCount % 2 === mod) {
-		cheatCount++;
-	} else {
-		cheatCount = 0;
-	}
-	if (cheatCount !== 8) {
-		return;
-	}
-	cheatCount = 0;
-	if (arrayBuffer) {
-		doCheat();
-	} else {
-		doCheatAfterLoading = true;
-		if (status !== 'loading') {
-			load();
-		}
-	}
-}
-
-function doCheat() {
-	const a = document.createElement('a');
-	a.style.display = 'none';
-	a.href = objectURL ??= URL.createObjectURL(new Blob([arrayBuffer]));
-	a.download = sanitizeFilename(document.getElementById('title').textContent + '.ogg');
-	document.body.appendChild(a);
-	a.click();
-	setTimeout(() => {
-		// URL.revokeObjectURL(a.href); // Seems to cause problem on some mobile browsers
-		a.remove()
-	}, 0);
-}
-
-window.addEventListener('DOMContentLoaded', () => {
-	playButton = document.getElementById('play-button');
-	progressBar = document.getElementById('progress-bar');
-	loopCheckbox = document.getElementById('loop-checkbox');
-	progressText = document.getElementById('progress-text');
-	volumeRange = document.getElementById('volume-range');
-	url = document.getElementById('bgm').dataset.url;
-	status = 'stopped';
-
-	loopCheckbox.addEventListener('change', () => {
-		if (source) {
-			source.loop = loopCheckbox.checked;
-		}
-	});
-	volumeRange.addEventListener('input', () => {
-		gainNode.gain.value = volumeRange.value;
-	});
-	playButton.addEventListener('click', () => playOrStop());
-	progressBar.addEventListener('pointerdown', startSeeking);
-	window.addEventListener('pointermove', updateSeeking);
-	window.addEventListener('pointerup', stopSeeking);
-	update();
-
-	loopCheckbox.addEventListener('click', () => cheat(0));
-	document.getElementById('title').addEventListener('click', () => cheat(1));
-
-	const duration = Number(document.getElementById('duration').textContent);
-	const minutes = Math.floor(duration / 60);
-	const seconds = String(Math.floor(duration % 60)).padStart(2, '0');
-	const milliseconds = String(Math.round((duration % 1) * 1000)).padStart(3, '0');
-	progressText.textContent = `0:00.000 / ${minutes}:${seconds}.${milliseconds}`;
+progressBar.addEventListener('pointerdown', event => {
+	if (!audio) return;
+	seeking = true;
+	progressBar.setPointerCapture(event.pointerId);
+	stopSource();
+	seek(event);
 });
-
-})();
+progressBar.addEventListener('pointermove', seek);
+function finishSeek() {
+	if (!seeking) return;
+	seeking = false;
+	if (playing) play();
+}
+progressBar.addEventListener('pointerup', finishSeek);
+progressBar.addEventListener('pointercancel', finishSeek);
+playButton.addEventListener('click', playOrPause);
+loop.addEventListener('change', () => { if (source) source.loop = loop.checked; });
+document.getElementById('volume-range').addEventListener('input', event => { gain.gain.value = Number(event.target.value); });
+selector?.addEventListener('change', () => {
+	selection++;
+	controller?.abort();
+	stopSource();
+	showPlaying(false);
+	url = selector.value;
+	loading = null;
+	audio = bytes = null;
+	progress = 0;
+	seeking = false;
+	playButton.removeAttribute('aria-busy');
+	playButton.style.setProperty('--download', '0deg');
+	progressText.textContent = '0:00.000 / 0:00.000';
+	if (objectURL) URL.revokeObjectURL(objectURL);
+	objectURL = null;
+});
+downloadButton.addEventListener('click', async () => {
+	const current = selection;
+	downloadButton.disabled = true;
+	try {
+		await load();
+		if (current !== selection || !bytes) return;
+		objectURL ??= URL.createObjectURL(new Blob([bytes], { type: 'audio/ogg' }));
+		const link = document.createElement('a');
+		link.href = objectURL;
+		const variant = selector ? ` (${selector.selectedOptions[0].textContent})` : '';
+		link.download = (document.getElementById('title').textContent.trim() + variant).replace(/[\/<>:"\\|?*\x00-\x1f]/g, '-').replace(/[.\s]+$/, '') + '.ogg';
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+	} catch { /* load() presents retry feedback. */ }
+	finally { downloadButton.disabled = false; }
+});
+update();

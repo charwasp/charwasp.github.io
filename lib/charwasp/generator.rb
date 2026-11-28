@@ -15,7 +15,8 @@ class CharWasP::Generator
 		generate_music_details
 		generate_course
 		generate_course_details
-		generate_special
+		generate_queen
+		generate_audio
 	end
 
 	def generate_public
@@ -44,7 +45,7 @@ class CharWasP::Generator
 	end
 
 	def generate_signature
-		File.write 'dist/master.zip.sig', CharWasP.assets['master.zip'][:md5]
+		File.write 'dist/master.sig', CharWasP.master_signature
 	end
 
 	def generate_info
@@ -93,12 +94,16 @@ class CharWasP::Generator
 		end
 	end
 
-	def generate_special
-		info 'Generating special stages'
-		phases = CharWasP.db.each_special_stage.group_by(&:phase).map do |phase, stages|
-			CharWasP::SpecialStage::Phase.new phase, stages
+	def generate_queen
+		info "Generating Queen's room"
+		write_html 'queen', 'info/queen.html', src_dir: 'queen', stages: CharWasP.db.each_queen_stage.to_a
+	end
+
+	def generate_audio
+		info 'Generating audio descriptors'
+		CharWasP.db.audio_assets.each do |asset|
+			write "info/audio/#{asset.id}.json", JSON.generate(asset.descriptor)
 		end
-		write_html 'special', 'info/special.html', src_dir: 'special', phases:
 	end
 
 	def template path, src_dir: nil, **payload
@@ -109,6 +114,7 @@ class CharWasP::Generator
 		end
 		payload[:github_repo_url] = ENV['CHARWASP_GITHUB_REPO_URL']
 		payload[:site_url] = CharWasP.site_url
+		payload[:unknown_tap_count] = CharWasP::Protocol.config.fetch(:unknown).fetch(:tap_count)
 		liquid.render! payload.transform_keys &:to_s
 	end
 

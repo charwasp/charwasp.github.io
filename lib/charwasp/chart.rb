@@ -9,7 +9,7 @@ class CharWasP::Chart < Liquid::Drop
 		chaos_plus: [0x4b, 0x4b, 0x9d],
 	}
 
-	attr_accessor *%i[music difficulty_id id difficulty level price]
+	attr_accessor *%i[music difficulty_id id difficulty level price bgm preview special_bgm]
 
 	def initialize music, difficulty_id, id, difficulty, level, price
 		@music = music
@@ -18,6 +18,9 @@ class CharWasP::Chart < Liquid::Drop
 		@difficulty = difficulty
 		@level = level
 		@price = price
+		@bgm = CharWasP.db.audio_for(music.id, :bgm, difficulty_id).descriptor_url
+		@preview = CharWasP.db.audio_for(music.id, :preview, difficulty_id).descriptor_url
+		@special_bgm = @bgm != music.bgm
 	end
 
 	def difficulty_range_text range, chaos
@@ -101,21 +104,7 @@ class CharWasP::ActualChart
 				beat: (measure + subdivision_index.quo(subdivision_count)) * 4,
 				track_count:,
 				track_index:,
-				type: {
-					1  => :music,
-					2  => :bpm_change,
-					3  => :speed,
-					10 => :tap,
-					20 => :hold_begin,
-					21 => :hold_end,
-					22 => :hold_middle,
-					30 => :drag_begin,
-					31 => :drag_middle,
-					32 => :drag_end,
-					40 => :wide_tap,
-					50 => :wide_hold_begin,
-					51 => :wide_hold_end,
-				}[type],
+				type:,
 				args:,
 			}
 		end
@@ -131,7 +120,7 @@ class CharWasP::ActualChart
 				@bpm_changes.push event
 			when :speed
 				@speed_changes.push event
-			when :music
+			when :music, :directory
 			else
 				@notes.push event
 			end
@@ -156,15 +145,14 @@ class CharWasP::ActualChart
 		calculate_delta_beats @speed_changes
 	end
 
-	DRAG_TYPES = %i[drag_begin drag_middle drag_end].to_set
-	GROUPED_TYPES = %i[hold_begin hold_end hold_middle wide_hold_begin wide_hold_end drag_begin drag_middle drag_end].to_set
-	WIDE_TYPES = %i[wide_tap wide_hold_begin wide_hold_end].to_set
+	GROUPED_TYPES = %i[hold_begin hold_end hold_middle wide_hold_begin wide_hold_middle wide_hold_end drag_begin drag_middle drag_end long_drag_begin long_drag_middle long_drag_end].to_set
+	WIDE_TYPES = %i[wide_tap wide_hold_begin wide_hold_middle wide_hold_end].to_set
 
 	def process_notes
 		@notes.each do |note|
 			note[:width] = WIDE_TYPES.include?(note[:type]) ? note[:args].last : 0.0
-			note[:width] *= -1 if DRAG_TYPES.include? note[:type]
-			note[:group] = note[:args].first if GROUPED_TYPES.include? note[:type]
+			# Version 2 stores the note kind explicitly.
+			note[:group] = [note[:type].to_s.sub(/^wide_/, "").sub(/_(begin|middle|end)$/, ""), note[:args].first] if GROUPED_TYPES.include? note[:type]
 		end
 		@notes.each_with_index.group_by { |note, index| note[:group] }.each do |group, notes_and_indices|
 			next unless group
@@ -196,9 +184,9 @@ class CharWasP::ActualChart
 		pos = io.tell
 
 		io.write 'CWPC' # magic
-		io.write [1].pack 'C' # version
-		io.write Base64.decode64 'bWF0c3U0NTEyAA==' # charter
-		io.write Base64.decode64 'RnJvbSBDaGFpbkJlZVQA' # comments
+		io.write [2].pack 'C' # version
+		io.write CharWasP::Protocol.config.fetch(:charter), ?\0
+		io.write CharWasP::Protocol.config.fetch(:comments), ?\0
 		io.write [@offset].pack 'E' # offset
 
 		# BPM list
@@ -220,13 +208,20 @@ class CharWasP::ActualChart
 		@notes.each do |note|
 			delta_beat = note[:delta_beat]
 			io.write [
+				case note[:type]
+				when :tap, :wide_tap then 0
+				when :hold_begin, :hold_middle, :hold_end, :wide_hold_begin, :wide_hold_middle, :wide_hold_end then 1
+				when :drag_begin, :drag_middle, :drag_end then 2
+				when :long_drag_begin, :long_drag_middle, :long_drag_end then 3
+				else raise "Unsupported note type: #{note[:type]}"
+				end,
 				delta_beat.numerator,
 				delta_beat.denominator,
 				note[:track_count],
 				note[:track_index],
 				note[:next],
 				note[:width],
-			].pack 'L<L<S<S<L<e'
+			].pack 'CL<L<S<S<L<e'
 		end
 
 		io.tell - pos
